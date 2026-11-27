@@ -1,26 +1,169 @@
 @import "tailwindcss";
 
+/* Design tokens. Every colour in the app comes from here, so light and dark
+   mode are a token swap rather than per-component overrides. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --surface-2: #f4f3f1;
+  --line: #ebe9e6;
+  --ink: #1c1917;
+  --muted: #6b645e;
+  --brand: #d11a6d;
+  --brand-ink: #ffffff;
+  --brand-soft: #fce7f1;
+  --ok: #15803d;
+  --ok-soft: #dcfce7;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+  /* Charts wear the brand pink. */
+  --chart: #d11a6d;
+  --chart-soft: #f7c5dc;
+  /* Sidebar: white in light mode, the dark surface in dark mode. */
+  --rail: #ffffff;
+  --rail-2: #f6f4f2;
+  --rail-line: #ebe9e6;
+  --rail-ink: #1c1917;
+  --rail-muted: #78706a;
+  --rail-brand: #d11a6d;
+  color-scheme: light;
 }
+
+/* Base size for every rem-based value: 87.5% = 14px, so the whole UI renders
+   a step smaller than the 16px default. Percent keeps the user's browser font
+   setting in effect. */
+html {
+  font-size: 87.5%;
+}
+
+[data-theme="dark"] {
+  --bg: #111010;
+  --surface: #191716;
+  --surface-2: #242120;
+  --line: #2f2b29;
+  --ink: #f3f0ec;
+  --muted: #aaa29b;
+  --brand: #f2569b;
+  --brand-ink: #1f0a14;
+  --brand-soft: #43162b;
+  --ok: #4ade80;
+  --ok-soft: #143a22;
+  --warn: #fbbf24;
+  --warn-soft: #3f2d0b;
+  --danger: #f87171;
+  --danger-soft: #451a1a;
+  --chart: #f2569b;
+  --chart-soft: #5c2540;
+  --rail: #191716;
+  --rail-2: #242120;
+  --rail-line: #2f2b29;
+  --rail-ink: #f3f0ec;
+  --rail-muted: #aaa29b;
+  --rail-brand: #f2569b;
+  color-scheme: dark;
+}
+
+/* Set on <html> before first paint (see layout.tsx), so the sidebar never
+   jumps between widths on load. Combine with lg: for the wide layout. */
+@custom-variant expanded (&:where([data-rail="open"], [data-rail="open"] *));
+@custom-variant collapsed (&:where([data-rail="closed"], [data-rail="closed"] *));
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-chart: var(--chart);
+  --color-chart-soft: var(--chart-soft);
+  --color-rail: var(--rail);
+  --color-rail-2: var(--rail-2);
+  --color-rail-line: var(--rail-line);
+  --color-rail-ink: var(--rail-ink);
+  --color-rail-muted: var(--rail-muted);
+  --color-rail-brand: var(--rail-brand);
+  --font-sans: var(--font-ui);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+.rail-active-bar {
+  box-shadow: 0 0 10px 0 color-mix(in srgb, var(--rail-brand) 45%, transparent);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui), system-ui, sans-serif;
+  letter-spacing: -0.006em;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.015em;
+}
+
+button,
+[role="switch"],
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.theme-dark-only {
+  display: none;
+}
+[data-theme="dark"] .theme-dark-only {
+  display: inline-flex;
+}
+[data-theme="dark"] .theme-light-only {
+  display: none;
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 30%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+.attention {
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .attention {
+    animation: none;
+  }
+}
+
+/* The bell on the new-order banner shakes with each ring. */
+@keyframes ring-wiggle {
+  0%, 60%, 100% { transform: rotate(0); }
+  10%, 30%, 50% { transform: rotate(-14deg); }
+  20%, 40% { transform: rotate(14deg); }
+}
+.ring-wiggle {
+  animation: ring-wiggle 3s ease-in-out infinite;
+  transform-origin: 50% 10%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring-wiggle {
+    animation: none;
+  }
 }
