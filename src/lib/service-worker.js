@@ -23,9 +23,19 @@ self.addEventListener("push", (event) => {
   );
 });
 
+/** Only pages of the portal itself; a link to any other site falls back to the home page. */
+function safeUrl(value) {
+  try {
+    const url = new URL(value ?? "/", self.location.origin);
+    return url.origin === self.location.origin ? url.href : "/";
+  } catch {
+    return "/";
+  }
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = event.notification.data?.url ?? "/";
+  const url = safeUrl(event.notification.data?.url);
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const open = windows[0];
