@@ -6,6 +6,7 @@ import { useState } from "react";
 import { PageSkeleton } from "@/components/shell";
 import { Badge, Button, Card, Drawer, Field, PageHeader, Switch, inputClass, textareaClass } from "@/components/ui";
 import { cn, formatMoney, formatTime } from "@/lib/format";
+import { newId } from "@/lib/ids";
 import {
   addSection,
   deleteItem,
@@ -58,7 +59,7 @@ function ItemEditor({ portal, initial, onClose }: { portal: PortalState; initial
   };
 
   const save = () => {
-    saveItem({ ...draft, name: draft.name.trim(), price: cents, id: isNew ? `it-${Date.now()}` : draft.id });
+    saveItem({ ...draft, name: draft.name.trim(), price: cents, id: isNew ? newId("it") : draft.id });
     onClose();
   };
 

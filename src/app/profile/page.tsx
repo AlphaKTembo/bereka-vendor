@@ -7,11 +7,12 @@ import { OrderDrawer } from "@/components/order-drawer";
 import { PageSkeleton } from "@/components/shell";
 import { Badge, Button, Card, Drawer, Field, PageHeader, inputClass, textareaClass } from "@/components/ui";
 import { cn, formatDate } from "@/lib/format";
+import { shrinkImage } from "@/lib/shrink-image";
 import { saveProfile, setVendorStatus, useNow, usePortal, vendorStatus } from "@/lib/store";
 import type { PortalState, Profile, Review } from "@/lib/types";
 
 type Editing = "identity" | "contact" | "courier" | "tax" | "legal" | null;
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 
 function SectionCard({
   title,
@@ -76,13 +77,14 @@ function ImageField({
   const pick = (file: File | undefined) => {
     if (!file) return;
     if (file.size > MAX_IMAGE_BYTES) {
-      setError("That image is larger than 2 MB. Please choose a smaller one.");
+      setError("That image is larger than 15 MB. Please choose a smaller one.");
       return;
     }
     setError("");
-    const reader = new FileReader();
-    reader.onload = () => onChange(typeof reader.result === "string" ? reader.result : null);
-    reader.readAsDataURL(file);
+    // Kept small: a logo is shown tiny, a header at most page-wide.
+    shrinkImage(file, wide ? 1600 : 512)
+      .then(onChange)
+      .catch(() => setError("That file could not be opened as an image. Please choose a JPEG, PNG or WebP picture."));
   };
 
   return (

@@ -8,7 +8,10 @@ import { useSyncExternalStore } from "react";
 import { makeIncomingOrder, sampleActivity, seed } from "./mock-data";
 import { delayMessage, sendDelayUpdate, type DelayReason } from "./customer-update";
 import { formatMoney, formatTime } from "./format";
+import { newId } from "./ids";
 import { notify } from "./notify";
+import { canAct, staleActionMessage, type OrderAction } from "./order-flow";
+import { readSavedSetup } from "./saved";
 import { toast } from "./toast";
 import type {
   DayHours,
@@ -49,10 +52,20 @@ function save(s: PortalState) {
   };
   try {
     localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
+    saveFailed = false;
   } catch {
-    // Storage full or blocked (large logo images can do this); changes still last until reload.
+    // Storage full or blocked. Changes still last until reload, but say so once
+    // instead of letting the restaurant find out when their edits are gone.
+    if (!saveFailed) {
+      saveFailed = true;
+      toast(
+        "This browser could not save your changes, so they will be lost if the page reloads. Try smaller logo or header images, or leave private browsing.",
+      );
+    }
   }
 }
+
+let saveFailed = false;
 
 /** Remakes the sample orders, history and reviews from the restaurant's current menu. */
 function withSampleActivity(s: PortalState): PortalState {
@@ -64,14 +77,17 @@ function getState(): PortalState {
     state = seed(Date.now());
     try {
       if (localStorage.getItem(GUIDE_KEY)) state = { ...state, showGuide: false };
-      const raw = localStorage.getItem(SAVED_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw) as Saved;
-        const { name, ...rest } = saved;
-        state = withSampleActivity({ ...state, ...rest, vendor: { ...state.vendor, name } });
+      // Only the parts that pass the checks are used; the rest keep their defaults.
+      const { name, ...rest } = readSavedSetup(localStorage.getItem(SAVED_KEY));
+      if (Object.keys(rest).length > 0 || name) {
+        state = withSampleActivity({
+          ...state,
+          ...rest,
+          vendor: { ...state.vendor, name: name ?? state.vendor.name },
+        });
       }
     } catch {
-      // Storage can be blocked or hold an old format; start from the defaults.
+      // Storage can be blocked; start from the defaults.
     }
   }
   return state;
@@ -212,7 +228,26 @@ function withEvent(o: Order, event: OrderEvent, patch: Partial<Order>): Order {
   return { ...o, ...patch, events: [...o.events, event] };
 }
 
+/**
+ * The order, if `action` fits its current status. Otherwise tells staff why
+ * nothing happened (usually another screen already moved the order on).
+ */
+function orderFor(id: string, action: OrderAction): Order | undefined {
+  const order = findOrder(id);
+  if (!order) {
+    toast("That order is no longer on this screen. Nothing was changed.");
+    return undefined;
+  }
+  if (!canAct(order.status, action)) {
+    toast(staleActionMessage(order.number, order.status));
+    return undefined;
+  }
+  return order;
+}
+
 export function acceptOrder(id: string, prepMinutes: number) {
+  if (!orderFor(id, "accept")) return;
+  if (!Number.isFinite(prepMinutes) || prepMinutes <= 0) return;
   const at = Date.now();
   patchOrder(id, (o) => withEvent(o, { type: "accepted", at }, { status: "preparing", acceptedAt: at, prepMinutes }));
   toast(`Order #${orderNumber(id)} accepted. Ready in ${prepMinutes} min.`);
@@ -225,8 +260,9 @@ export function acceptOrder(id: string, prepMinutes: number) {
 
 /** Kitchen needs longer: push the promised time back and tell the customer. */
 export function extendOrder(id: string, minutes: number, reason: DelayReason = "none") {
-  const before = findOrder(id);
+  const before = orderFor(id, "extend");
   if (!before) return;
+  if (!Number.isFinite(minutes) || minutes <= 0) return;
   const newTime = formatTime((before.acceptedAt ?? before.placedAt) + (before.prepMinutes + minutes) * 60_000);
   const message = delayMessage({
     restaurant: getState().vendor.name,
@@ -259,6 +295,7 @@ export function extendOrder(id: string, minutes: number, reason: DelayReason = "
 
 /** The reason is optional; an empty one is stored as no reason. */
 export function declineOrder(id: string, reason?: string) {
+  if (!orderFor(id, "decline")) return;
   const at = Date.now();
   const given = reason?.trim() || undefined;
   patchOrder(id, (o) =>
@@ -273,6 +310,7 @@ export function declineOrder(id: string, reason?: string) {
 }
 
 export function markReady(id: string) {
+  if (!orderFor(id, "ready")) return;
   const at = Date.now();
   patchOrder(id, (o) => withEvent(o, { type: "ready", at }, { status: "ready", readyAt: at }));
   toast(`Order #${orderNumber(id)} is ready for the courier.`);
@@ -287,6 +325,7 @@ export function markReady(id: string) {
 export type HandOverCheck = "code" | "override";
 
 export function handOver(id: string, check: HandOverCheck) {
+  if (!orderFor(id, "handOver")) return;
   const at = Date.now();
   const note = check === "code" ? "Courier code checked" : "Handed over without the courier code";
   patchOrder(id, (o) => withEvent(o, { type: "handed_over", at, note }, { status: "completed", closedAt: at }));
@@ -441,7 +480,6 @@ export function importMenu(
   addOns: ImportAddOnGroup[] = [],
   source: "photo" | "file" = "photo",
 ) {
-  const stamp = Date.now();
   let added = 0;
   update((s) => {
     const nextSections = [...s.sections];
@@ -453,13 +491,13 @@ export function importMenu(
     const groupIdByKey = new Map<string, string>();
     addOns
       .filter((g) => used.has(g.key))
-      .forEach((g, gi) => {
+      .forEach((g) => {
         const existing = nextGroups.find((x) => x.name.trim().toLowerCase() === g.name.trim().toLowerCase());
         if (existing) {
           groupIdByKey.set(g.key, existing.id);
           return;
         }
-        const id = `mg-${stamp}-${gi}`;
+        const id = newId("mg");
         nextGroups.push({
           id,
           name: g.name,
@@ -476,17 +514,17 @@ export function importMenu(
         groupIdByKey.set(g.key, id);
       });
 
-    sections.forEach((incoming, si) => {
+    sections.forEach((incoming) => {
       if (incoming.items.length === 0) return;
       // Reuse a section with the same name so a second import does not duplicate it.
       let section = nextSections.find((sec) => sec.name.trim().toLowerCase() === incoming.name.trim().toLowerCase());
       if (!section) {
-        section = { id: `sec-${stamp}-${si}`, name: incoming.name.trim(), prepMinutes: 15 };
+        section = { id: newId("sec"), name: incoming.name.trim(), prepMinutes: 15 };
         nextSections.push(section);
       }
-      incoming.items.forEach((item, ii) => {
+      incoming.items.forEach((item) => {
         nextItems.push({
-          id: `it-${stamp}-${si}-${ii}`,
+          id: newId("it"),
           sectionId: section.id,
           name: item.name,
           description: item.description,
@@ -519,7 +557,7 @@ export function importMenu(
 export function addSection(name: string) {
   update((s) => ({
     ...s,
-    sections: [...s.sections, { id: `sec-${Date.now()}`, name, prepMinutes: 15 }],
+    sections: [...s.sections, { id: newId("sec"), name, prepMinutes: 15 }],
     unpublished: staged(s, `Added section ${name}`),
   }));
 }
@@ -564,7 +602,7 @@ export function saveProfile(patch: Partial<Profile>, name?: string) {
 export function inviteMember(input: { name: string; email: string; position: string; role: Role }) {
   update((s) => ({
     ...s,
-    team: [...s.team, { ...input, id: `m-${Date.now()}`, blocked: false, joinedAt: Date.now() }],
+    team: [...s.team, { ...input, id: newId("m"), blocked: false, joinedAt: Date.now() }],
   }));
   toast(`Invite sent to ${input.email}.`);
 }

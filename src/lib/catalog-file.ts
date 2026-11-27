@@ -156,7 +156,7 @@ export function readCatalogFile(fileName: string, text: string): CatalogFileResu
     if (!sections.has(sectionKey)) sections.set(sectionKey, { name: sectionName, items: [] });
     sections.get(sectionKey)!.items.push({
       name: main.name.replace(/\s+/g, " ").trim(),
-      description: main.description.replace(/\s+/g, " ").trim(),
+      description: (main.description ?? "").replace(/\s+/g, " ").trim(),
       price: money(main.price),
       unsure: false,
       image: main.image || undefined,
