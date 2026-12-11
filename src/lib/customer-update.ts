@@ -34,6 +34,41 @@ export function delayMessage(input: {
   };
 }
 
+/** What the customer is told when dishes are taken off their order because the kitchen ran out. */
+export function itemsRemovedMessage(input: {
+  restaurant: string;
+  orderNumber: string;
+  removed: { name: string; qty: number }[];
+  /** Already formatted, e.g. "$12.50". */
+  refund: string;
+}): DelayMessage {
+  const count = input.removed.reduce((sum, r) => sum + r.qty, 0);
+  const list = input.removed.map((r) => `${r.qty} × ${r.name}`).join(", ");
+  return {
+    title: `${count === 1 ? "An item" : `${count} items`} removed from order #${input.orderNumber}`,
+    body: `Sorry, ${input.restaurant} has run out of ${list}. You will be refunded ${input.refund}. The rest of your order is still coming.`,
+  };
+}
+
+/**
+ * Backend seam. Replace the body with a call such as
+ *   POST /orders/{orderId}/remove-items  { lines: [{ index, qty }], refund, message: { title, body } }
+ * The backend should change the order, refund the customer, notify them and
+ * report whether the message was delivered.
+ */
+export async function sendItemsRemoved(
+  orderId: string,
+  lines: { index: number; qty: number }[],
+  refund: number,
+  message: DelayMessage,
+): Promise<{ delivered: boolean }> {
+  void orderId;
+  void lines;
+  void refund;
+  void message;
+  return { delivered: true };
+}
+
 /**
  * Backend seam. Replace the body with a call such as
  *   POST /orders/{orderId}/delay  { minutes, reason, message: { title, body } }

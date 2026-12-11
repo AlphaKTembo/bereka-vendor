@@ -4,13 +4,15 @@ import { canAct, isClosed, staleActionMessage, type OrderAction } from "./order-
 import type { OrderStatus } from "./types.ts";
 
 const STATUSES: OrderStatus[] = ["new", "preparing", "ready", "completed", "declined", "canceled"];
-const ACTIONS: OrderAction[] = ["accept", "decline", "extend", "ready", "handOver"];
+const ACTIONS: OrderAction[] = ["accept", "decline", "extend", "removeItems", "ready", "handOver"];
 
 // Every allowed step, written out. Anything not listed must be refused.
 const ALLOWED = new Set([
   "new:accept",
   "new:decline",
   "preparing:extend",
+  "new:removeItems",
+  "preparing:removeItems",
   "preparing:ready",
   "ready:handOver",
 ]);

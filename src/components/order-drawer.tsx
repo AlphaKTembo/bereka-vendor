@@ -1,5 +1,6 @@
 "use client";
 
+import { Minus } from "lucide-react";
 import { cn, formatDateTime, formatDuration, formatMoney, formatTime } from "@/lib/format";
 import { usePortal } from "@/lib/store";
 import type { Order, OrderEventType, OrderLine, OrderStatus } from "@/lib/types";
@@ -27,6 +28,7 @@ const eventLabel: Record<OrderEventType, string> = {
   placed: "Order placed",
   accepted: "Accepted by restaurant",
   extended: "More time added",
+  items_removed: "Unavailable items removed",
   ready: "Marked ready",
   handed_over: "Given to courier",
   declined: "Declined by restaurant",
@@ -63,13 +65,14 @@ function LinePrice({ line }: { line: OrderLine }) {
   );
 }
 
-export function OrderLines({ order }: { order: Order }) {
+/** With `onRemove`, each dish gets a "−" button for when the kitchen has run out of it. */
+export function OrderLines({ order, onRemove }: { order: Order; onRemove?: (index: number) => void }) {
   const images = useLineImages(order);
   const withImages = images.size > 0;
   return (
     <ul className={withImages ? "space-y-2" : "space-y-1"}>
-      {order.lines.map((line) => (
-        <li key={line.itemId} className={cn("flex gap-3 text-sm", withImages && "items-center")}>
+      {order.lines.map((line, index) => (
+        <li key={index} className={cn("flex gap-3 text-sm", withImages && "items-center")}>
           {withImages && <LineImage src={images.get(line.itemId)} size="sm" />}
           <span className="w-6 shrink-0 font-semibold tabular-nums">{line.qty}×</span>
           <span className="min-w-0 flex-1">
@@ -79,6 +82,17 @@ export function OrderLines({ order }: { order: Order }) {
             )}
           </span>
           <LinePrice line={line} />
+          {onRemove && (
+            <button
+              type="button"
+              onClick={() => onRemove(index)}
+              aria-label={`${line.name} not available: remove from order`}
+              title="Not available: remove from order"
+              className="flex h-8 w-8 shrink-0 items-center justify-center self-start rounded-lg border border-line text-danger transition-colors hover:bg-danger-soft"
+            >
+              <Minus size={16} />
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -122,6 +136,12 @@ function OrderDrawerBody({ order, onClose }: { order: Order; onClose: () => void
             <LinePrice line={line} />
           </li>
         ))}
+        {order.refunded ? (
+          <li className="flex justify-between px-3 py-2.5 text-sm text-danger">
+            <span>Refunded for unavailable items</span>
+            <span className="tabular-nums">−{formatMoney(order.refunded)}</span>
+          </li>
+        ) : null}
         <li className="flex justify-between px-3 py-2.5 text-sm font-semibold">
           <span>Total</span>
           <span className="tabular-nums">{formatMoney(order.total)}</span>
@@ -135,7 +155,7 @@ function OrderDrawerBody({ order, onClose }: { order: Order; onClose: () => void
             <span className="absolute top-1.5 -left-[21px] h-2.5 w-2.5 rounded-full bg-muted" />
             <span className="block">
               {eventLabel[event.type]}
-              {(event.type === "extended" || event.type === "handed_over") && event.note ? `: ${event.note}` : ""}
+              {(event.type === "extended" || event.type === "items_removed" || event.type === "handed_over") && event.note ? `: ${event.note}` : ""}
             </span>
             <span className="block text-muted">{formatDateTime(event.at)}</span>
             {event.customerMessage && (

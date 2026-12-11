@@ -4,13 +4,15 @@ import { X } from "lucide-react";
 import { useEffect, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { cn } from "@/lib/format";
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "dangerSolid";
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary: "bg-brand text-brand-ink hover:opacity-90",
   secondary: "bg-surface text-ink border border-line hover:bg-surface-2",
   ghost: "text-ink hover:bg-surface-2",
   danger: "bg-surface text-danger border border-line hover:bg-danger-soft",
+  /** For the final, destructive confirm. Text uses the surface colour so it reads in light and dark mode. */
+  dangerSolid: "bg-danger text-surface hover:opacity-90",
 };
 
 export function Button({
