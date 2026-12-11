@@ -56,17 +56,37 @@ cloud-dev environment for shared merchant acceptance. Isolated local Core
 tests remain useful for deterministic, expiry, retry and destructive scenarios;
 they do not replace evidence against the deployed shared environment.
 
-The merchant UI can run locally while its in-app adapter calls the approved
+The merchant UI runs locally while its in-app adapter calls the approved
 cloud-dev Core API over HTTPS. A new sidecar service is not needed. Merchant
 UI hosting is a separate decision; the existing Modern admin portal remains
 the backend administration surface, including team registration.
 
-Current connection code intentionally accepts only the pinned synthetic
-loopback sandbox. Changing a URL alone will not enable cloud dev. The required
-next integration slice must add an explicit server-side environment boundary,
-an exact approved dev-origin allowlist, normal TLS verification, appropriate
-session/CSRF behavior and tests proving production/unknown targets stay blocked.
-Do not remove or weaken the local test runner's ownership/provider safeguards.
+Connection support now has two server-only targets. `BEREKA_CORE_ENVIRONMENT`
+defaults to `local`, retaining the pinned synthetic sandbox and all ownership/
+provider checks. Explicit `cloud-dev` requires `BEREKA_CORE_BASE_URL` to be
+exactly `https://core.bereka.dev` (normal HTTPS port only) with no sandbox instance
+setting. Production, arbitrary hosts, credentials in URLs, paths, queries and
+redirects are rejected. No browser CORS/connection policy is relaxed: the browser
+still calls only this app, whose adapter talks to Core.
+
+Cloud dev checks liveness and deployed OpenAPI anonymously before forwarding
+credentials or bearer tokens. It requires authenticate, session, catalog read
+and boolean `allowOtpDelivery` on the authentication request. The adapter always
+sends `allowOtpDelivery:false`; Core must enforce this without bypassing OTP.
+Unsupported contracts, TLS/network errors or response-size/deadline failures
+keep sign-in closed. Cookies and opaque sessions are separated/bound by target,
+so opening cloud dev does not clear or forward local sandbox credentials.
+
+```sh
+python3 scripts/cloud-dev-preview.py --port 47230
+node --experimental-strip-types scripts/check-cloud-dev-readiness.mjs
+```
+
+The launcher strips ambient provider credentials and binds to loopback. Use a
+separate checkout if keeping both local and cloud-dev Next previews running.
+The anonymous check script cannot POST or send credentials. The UI reports
+readiness and offers Check connection again; it exposes sign-in only when the
+required deployed contracts are advertised. Core remains the data authority.
 
 Before authenticated cloud-dev testing, compare the deployed API contracts and
 schema with the reviewed source, establish an authorized synthetic test merchant
@@ -77,9 +97,11 @@ If required contracts/migrations are missing, record the gap and plan a pinned,
 explicitly authorized dev release. Do not automatically deploy the accumulated
 development branch or run backfill as a connection fix.
 
-This requirement selects the future shared target; cloud-dev support and
-authenticated acceptance are not implemented or claimed by this documentation
-update. The present local preview remains unchanged. Deployment, real SMS, live
+On 2026-12-11 cloud-dev health/auth/session discovery passed, but shared catalog
+and no-OTP-delivery contracts were not advertised. Connection support is
+implemented; authenticated cloud-dev acceptance remains pending a separately
+authorized Core release/schema/fixture review. No credentials were sent and no
+cloud state was changed. Existing local sandboxes remain unchanged. Deployment, real SMS, live
 backfill, catalog publishing and later-milestone/bot-runtime holds still apply.
 
 ## Read-only slice
@@ -131,12 +153,13 @@ currently be inspected with `BEREKA_PORTAL_MODE=practice npm run dev`; its data
 is browser-local. This retained source is an integration gap to retire/quarantine,
 not an approved operational mode or second catalog/team/order system.
 
-Only explicit `127.0.0.1` HTTP targets with a pinned synthetic instance are
+In local mode, only explicit `127.0.0.1` HTTP targets with a pinned synthetic instance are
 accepted. Before every upstream request, the gateway verifies `/health/sandbox`:
 matching instance ID, `syntheticOnly=true`, outbound HTTP blocked, catalog
 publishing paused and business background workers disabled. Redirects are
-rejected and timeouts are bounded. There is deliberately no live-environment
-switch in this slice. Deployment, real SMS, live backfill and publishing remain
+rejected and timeouts are bounded. There is no production connection mode in
+this slice. Cloud dev uses the separate contract gate above.
+Deployment, real SMS, live backfill and publishing remain
 paused; later milestones and the WhatsApp bot/runtime remain outside scope.
 
 ## Session and request boundaries
@@ -162,10 +185,12 @@ are checked on reads. Signing into Core again may invalidate its older token.
 The CSRF seed lasts a day so a locally expired session can sign in again without
 first reloading. Tabs revalidate when returning to the foreground/history.
 
-The OTP challenge UI is wired but no real SMS is authorized or enabled. The
+The local OTP challenge UI is wired but no real SMS is authorized or enabled. The
 synthetic M2 accounts do not require OTP; that path has simulated coverage only.
 Accounts requiring PIN reset are refused with an administrator handoff; this
-slice adds no recovery, PIN changes or trusted-device enrollment.
+slice adds no recovery, PIN changes or trusted-device enrollment. Cloud-dev
+requests suppress OTP delivery and must use approved accounts that can sign in
+without issuing SMS; this does not grant an OTP bypass to store operators.
 
 ## Verification and recovery
 
@@ -198,3 +223,11 @@ search, maintained prices, sign-out and sign-in again passed at 1280×720.
 The fresh synthetic coffee is USD 3.00; additional maintained values are
 ZAR 45.00 and app location overrides USD 4.50/5.25. No source merge or deployment
 is part of these results. OTP and expiry have simulated coverage only.
+
+Cloud-dev source follow-up: 40 merchant unit tests passed, including exact
+target/contract/no-delivery and environment-bound session checks. The 61 real
+local portal/Core regressions still passed. Browser inspection verified actual
+cloud-dev readiness and keyboard-accessible recheck, with no sign-in fields
+exposed while contracts are missing. Core independently passed 15 HTTP/OpenAPI
+and 19 disposable-database authentication tests. These are source/local and
+anonymous deployed-readiness checks, not authenticated cloud acceptance.

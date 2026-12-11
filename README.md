@@ -12,8 +12,10 @@ Historical prototype inspection requires `BEREKA_PORTAL_MODE=practice`; this
 is not an operational alternative to Core and must not gain new business logic.
 
 Shared integration acceptance will target Bereka Modern cloud dev. The current
-connection is isolated-local-only; deployed contract readiness and explicit
-cloud-dev connection support remain prerequisites, with rollout holds retained.
+connection supports explicit local and guarded cloud-dev modes. Run
+`python3 scripts/cloud-dev-preview.py` for a local cloud-dev readiness screen.
+Sign-in remains paused until Core advertises the required catalog and
+no-OTP-delivery contracts; rollout holds remain retained.
 
 ## Getting Started
 

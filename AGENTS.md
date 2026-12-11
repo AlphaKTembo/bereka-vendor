@@ -31,9 +31,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   sessions, catalog reads or local tests. Core is the shared catalog authority.
 - Bereka Modern cloud dev is the required shared integration/acceptance target;
   isolated local Core remains the test environment for automated/destructive
-  scenarios. Current code is loopback-sandbox-only: cloud-dev connection support
-  and deployed-contract compatibility are pending. Do not bypass that guard,
-  deploy accumulated changes or enable side effects from the target requirement.
+  scenarios. Explicit local/cloud-dev modes now exist; cloud dev requires the
+  exact approved HTTPS origin and deployed auth/session/catalog/no-OTP-delivery
+  contracts before credentials can be sent. Current deployed readiness is
+  incomplete. Do not bypass these guards, deploy accumulated changes or enable
+  side effects to make the connection appear ready.
 - Keep bearer tokens on the server. Do not add a generic proxy or catalog
   mutation, import, publishing or provider access to the read-only gateway.
 - Deployment, real SMS, live backfill, catalog publishing and later rollout work
