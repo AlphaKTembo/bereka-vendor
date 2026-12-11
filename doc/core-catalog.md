@@ -49,6 +49,39 @@ implementation rules. It does not itself authorize broader feature work or
 resume writes, deployment, real SMS, live backfill, catalog publishing, later
 milestones or restricted bot/runtime access.
 
+## Integration environments
+
+User requirement, 2026-12-11: integrate against the existing Bereka Modern
+cloud-dev environment for shared merchant acceptance. Isolated local Core
+tests remain useful for deterministic, expiry, retry and destructive scenarios;
+they do not replace evidence against the deployed shared environment.
+
+The merchant UI can run locally while its in-app adapter calls the approved
+cloud-dev Core API over HTTPS. A new sidecar service is not needed. Merchant
+UI hosting is a separate decision; the existing Modern admin portal remains
+the backend administration surface, including team registration.
+
+Current connection code intentionally accepts only the pinned synthetic
+loopback sandbox. Changing a URL alone will not enable cloud dev. The required
+next integration slice must add an explicit server-side environment boundary,
+an exact approved dev-origin allowlist, normal TLS verification, appropriate
+session/CSRF behavior and tests proving production/unknown targets stay blocked.
+Do not remove or weaken the local test runner's ownership/provider safeguards.
+
+Before authenticated cloud-dev testing, compare the deployed API contracts and
+schema with the reviewed source, establish an authorized synthetic test merchant
+and Modern-backend-registered accounts, and verify provider/publication holds.
+Authentication itself may issue OTP or update session/audit data; anonymous
+health/OpenAPI checks are not permission to send SMS or exercise live accounts.
+If required contracts/migrations are missing, record the gap and plan a pinned,
+explicitly authorized dev release. Do not automatically deploy the accumulated
+development branch or run backfill as a connection fix.
+
+This requirement selects the future shared target; cloud-dev support and
+authenticated acceptance are not implemented or claimed by this documentation
+update. The present local preview remains unchanged. Deployment, real SMS, live
+backfill, catalog publishing and later-milestone/bot-runtime holds still apply.
+
 ## Read-only slice
 
 This slice connects the portal to Core's existing merchant authentication and

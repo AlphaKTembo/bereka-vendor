@@ -11,6 +11,10 @@ separately owned synthetic Core sandbox; missing configuration fails closed.
 Historical prototype inspection requires `BEREKA_PORTAL_MODE=practice`; this
 is not an operational alternative to Core and must not gain new business logic.
 
+Shared integration acceptance will target Bereka Modern cloud dev. The current
+connection is isolated-local-only; deployed contract readiness and explicit
+cloud-dev connection support remain prerequisites, with rollout holds retained.
+
 ## Getting Started
 
 First, run the development server:
