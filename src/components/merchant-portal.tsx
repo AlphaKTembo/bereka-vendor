@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Shell } from "./shell";
 import { canReadCatalog, money, type MerchantSession, type Membership, type SharedCatalog, type SharedItem } from "@/lib/core-contract";
+import type { ConnectionStatus } from "@/lib/core-connection";
 
 const control = "min-h-12 w-full rounded-xl border border-line bg-surface px-3 text-base";
 const buttonBase = "min-h-12 rounded-xl border border-line px-4 font-semibold disabled:opacity-50";
 const button = `${buttonBase} bg-surface`;
-type Bootstrap = { mode: "core" | "practice"; session: MerchantSession | null; csrfToken: string };
+type Bootstrap = { mode: "core" | "practice"; connection: ConnectionStatus; session: MerchantSession | null; csrfToken: string };
 type ApiResult = { message?: string; session?: MerchantSession; requiresOtp?: boolean; catalog?: SharedCatalog };
 
 async function api(path: string, options?: RequestInit): Promise<{ response: Response; body: ApiResult }> {
@@ -85,10 +86,10 @@ export function MerchantPortal({ children }: { children: ReactNode }) {
         const response = await fetch("/api/merchant/session", { cache: "no-store", credentials: "same-origin", redirect: "error" });
         const data = await response.json();
         if (!active || version !== epoch.current) return;
-        if (!response.ok) { setMessage(data.message ?? "The local merchant connection is unavailable."); return; }
+        if (!response.ok) { setMessage(data.message ?? "The merchant connection is unavailable."); return; }
         setBoot(data); setMessage(""); setRequiresOtp(false);
         setSession(data.session ?? null); setMerchantId(data.session?.merchantContext.merchantId ?? "");
-      } catch { if (active && version === epoch.current) setMessage("The local merchant connection is unavailable. Reload to try again."); }
+      } catch { if (active && version === epoch.current) setMessage("The merchant connection is unavailable. Reload to try again."); }
     }
     void bootstrap();
     const visible = () => { if (document.visibilityState === "visible") void bootstrap(); };
@@ -114,7 +115,7 @@ export function MerchantPortal({ children }: { children: ReactNode }) {
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!boot) return;
+    if (!boot?.connection.ready) return;
     const form = event.currentTarget, fields = new FormData(form), version = ++epoch.current;
     setBusy(true); setMessage(""); setCatalog(null); setCatalogError(""); setQuery("");
     try {
@@ -139,6 +140,7 @@ export function MerchantPortal({ children }: { children: ReactNode }) {
   }
 
   if (boot?.mode === "practice") return <Shell>{children}</Shell>;
+  const cloudDev = boot?.connection.environment === "cloud-dev";
   const member = session?.availableMerchantContexts.find(m => m.merchantId === merchantId);
   const entries = catalog?.items.filter(i => `${i.item.details.title} ${i.item.details.description}`.toLowerCase().includes(query.toLowerCase())) ?? [];
   return <div className="core-portal min-h-screen bg-bg text-ink">
@@ -147,19 +149,28 @@ export function MerchantPortal({ children }: { children: ReactNode }) {
       {session && <div className="flex flex-wrap items-center gap-3"><span>{session.user.firstName} {session.user.lastName}</span><button type="button" className={button} disabled={busy} onClick={signOut}>Sign out</button></div>}
     </div></header>
     <main className="mx-auto max-w-4xl space-y-6 px-5 py-6">
-      <p className="rounded-xl border border-line bg-surface-2 p-4 text-sm"><strong>Local test · Read only.</strong> Synthetic Core data. Catalog editing and publishing are paused.</p>
+      <p className="rounded-xl border border-line bg-surface-2 p-4 text-sm"><strong>{boot ? cloudDev ? "Cloud dev" : "Local test" : "Core connection"} · Read only.</strong> {boot && !cloudDev ? "Synthetic Core data. " : ""}Catalog editing and publishing are paused.</p>
+      {cloudDev && <section aria-labelledby="connection-heading" className="space-y-3 rounded-2xl border border-line bg-surface p-5">
+        <h1 id="connection-heading" className="text-xl font-bold">Cloud-dev connection</h1>
+        <p role="status" aria-live="polite">{boot.connection.message}</p>
+        <ul className="space-y-1 text-sm">{([
+          ["api", "Core API reachable"], ["authentication", "Merchant sign-in"], ["session", "Merchant sessions"],
+          ["catalog", "Shared catalog reads"], ["noOtpDelivery", "Sign-in with SMS delivery disabled"],
+        ] as const).map(([key, label]) => <li key={key}>{label}: <strong>{boot.connection.checks[key] ? "Available" : "Not verified"}</strong></li>)}</ul>
+        <button type="button" className={button} onClick={() => window.location.reload()}>Check connection again</button>
+      </section>}
       {message && <p ref={errorRef} tabIndex={-1} role="alert" className="rounded-xl border border-danger p-4">{message}</p>}
       {!boot && !message && <p role="status">Checking your merchant session…</p>}
-      <noscript>JavaScript is required for this local merchant preview.</noscript>
-      {boot && !session && <form method="post" action="/api/merchant/login" onSubmit={signIn} aria-labelledby="sign-in-title" className="mx-auto max-w-md space-y-5 rounded-2xl border border-line bg-surface p-6">
+      <noscript>JavaScript is required for this merchant preview.</noscript>
+      {boot?.connection.ready && !session && <form method="post" action="/api/merchant/login" onSubmit={signIn} aria-labelledby="sign-in-title" className="mx-auto max-w-md space-y-5 rounded-2xl border border-line bg-surface p-6">
         <h1 id="sign-in-title" className="text-2xl font-bold">Merchant sign-in</h1>
-        <p className="text-sm text-muted">Use your isolated test merchant account. All fields are required.</p>
+        <p className="text-sm text-muted">Use your {cloudDev ? "approved cloud-dev" : "isolated test"} merchant account. All fields are required.</p>
         <div><label htmlFor="merchant-login" className="mb-2 block font-medium">Email or login</label><input id="merchant-login" name="login" type="text" required maxLength={254} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} className={control} onChange={() => setMessage("")} /></div>
         <div><label htmlFor="merchant-password" className="mb-2 block font-medium">Password or PIN</label><input id="merchant-password" name="password" type={showPassword ? "text" : "password"} required maxLength={256} autoComplete="current-password" className={control} onChange={() => setMessage("")} />
           <button type="button" aria-pressed={showPassword} className="mt-1 min-h-12 underline" onClick={() => setShowPassword(v => !v)}>{showPassword ? "Hide password or PIN" : "Show password or PIN"}</button></div>
         {requiresOtp && <div><label htmlFor="merchant-otp" className="mb-2 block font-medium">Verification code (6 digits)</label><input id="merchant-otp" name="otpCode" type="text" required pattern="[0-9]{6}" maxLength={6} inputMode="numeric" autoComplete="one-time-code" className={control} /></div>}
         <button type="submit" disabled={busy} className={`${buttonBase} w-full bg-brand text-brand-ink`}>{busy ? "Signing in…" : requiresOtp ? "Verify and sign in" : "Sign in"}</button>
-        <p className="text-sm text-muted">For account recovery, contact the administrator of your test sandbox.</p>
+        <p className="text-sm text-muted">For account recovery, contact your Modern backend administrator.</p>
       </form>}
       {session && <>
         <h1 className="text-2xl font-bold">Shared catalog</h1>
@@ -171,7 +182,7 @@ export function MerchantPortal({ children }: { children: ReactNode }) {
         </form>
         {member && <p className="text-sm">{member.locationScopeMode === "all_locations" ? "All merchant locations" : `Assigned merchant locations${member.locationScopes?.length ? `: ${member.locationScopes.map(l => l.name ?? l.merchantLocationName ?? "Merchant location").join(", ")}` : ""}`} · {canReadCatalog(member) ? "Catalog viewing permitted" : "No catalog viewing permission"}. This portal provides read-only access for every role.</p>}
         {catalogError ? <p role="alert" className="rounded-xl border border-danger p-4">{catalogError}</p> : !catalog ? <p role="status">Loading shared catalog…</p> : <>
-          {!catalog.extensionSchemaReady && <p role="status">Additional catalog definitions are not available in this sandbox.</p>}
+          {!catalog.extensionSchemaReady && <p role="status">Additional catalog definitions are not available in this Core environment.</p>}
           <search><label htmlFor="catalog-search" className="mb-2 block font-medium">Search catalog</label><input id="catalog-search" name="q" type="search" className={control} value={query} onChange={e => setQuery(e.target.value)} /></search>
           <p role="status" className="text-sm text-muted">{entries.length} of {catalog.items.length} items</p>
           {catalog.items.length === 0 ? <p>This merchant’s shared catalog is empty.</p> : entries.length === 0 ? <p>No items match your search.</p> : <div className="space-y-4">{entries.map(entry => <ItemCard key={entry.item.id} entry={entry} catalog={catalog} member={member!} />)}</div>}

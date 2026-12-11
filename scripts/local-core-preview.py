@@ -31,7 +31,7 @@ with socket.socket() as listener:
     listener.bind(("127.0.0.1", args.port))
 
 env = {key: value for key, value in os.environ.items() if key in ("PATH", "HOME", "TMPDIR", "LANG")}
-env.update(NEXT_TELEMETRY_DISABLED="1", BEREKA_PORTAL_MODE="core",
+env.update(NEXT_TELEMETRY_DISABLED="1", BEREKA_PORTAL_MODE="core", BEREKA_CORE_ENVIRONMENT="local",
            BEREKA_CORE_BASE_URL=base, BEREKA_CORE_SANDBOX_INSTANCE=state["instanceId"])
 root = Path(__file__).resolve().parents[1]
 child = subprocess.Popen(["node", "node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", str(args.port)], cwd=root, env=env)
