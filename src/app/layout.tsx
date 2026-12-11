@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { Shell } from "@/components/shell";
+import { MerchantPortal } from "@/components/merchant-portal";
 import "./globals.css";
 
 // One clean, friendly sans for the whole portal; it has tabular figures for prices and timers.
@@ -30,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-full">
-        <Shell>{children}</Shell>
+        <MerchantPortal>{children}</MerchantPortal>
       </body>
     </html>
   );

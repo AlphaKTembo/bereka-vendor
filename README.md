@@ -1,5 +1,10 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+Merchant sign-in and the read-only Core shared catalog are documented in
+[the integration runbook](doc/core-catalog.md). The default mode requires a
+separately owned synthetic Core sandbox; missing configuration fails closed.
+The original standalone prototype requires `BEREKA_PORTAL_MODE=practice`.
+
 ## Getting Started
 
 First, run the development server:
