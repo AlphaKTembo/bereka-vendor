@@ -6,11 +6,12 @@
 
 import { useSyncExternalStore } from "react";
 import { makeIncomingOrder, sampleActivity, seed } from "./mock-data";
-import { delayMessage, sendDelayUpdate, type DelayReason } from "./customer-update";
+import { delayMessage, itemsRemovedMessage, sendDelayUpdate, sendItemsRemoved, type DelayReason } from "./customer-update";
 import { formatMoney, formatTime } from "./format";
 import { newId } from "./ids";
 import { notify } from "./notify";
 import { canAct, staleActionMessage, type OrderAction } from "./order-flow";
+import { describeRemoved, removeLines, type LineRemoval } from "./remove-items";
 import { readSavedSetup } from "./saved";
 import { toast } from "./toast";
 import type {
@@ -291,6 +292,62 @@ export function extendOrder(id: string, minutes: number, reason: DelayReason = "
     (o) => `Order #${o.number}: ${minutes} minutes added`,
     () => `New promised time ${newTime}. The customer has been told.`,
   );
+}
+
+/**
+ * The kitchen has run out of some dishes: take them off the order, refund the
+ * customer and tell them. With `markSoldOut`, the dishes also go off sale so
+ * no new order asks for them. Returns false if nothing was changed.
+ */
+export function removeOrderItems(id: string, removals: LineRemoval[], markSoldOut: boolean): boolean {
+  const before = orderFor(id, "removeItems");
+  if (!before) return false;
+  const result = removeLines(before.lines, removals);
+  if (!result.ok) {
+    toast(result.error);
+    return false;
+  }
+  const { lines, removed, refund } = result;
+  const message = itemsRemovedMessage({
+    restaurant: getState().vendor.name,
+    orderNumber: before.number,
+    removed,
+    refund: formatMoney(refund),
+  });
+  const at = Date.now();
+  const soldOutIds = new Set(markSoldOut ? removed.map((r) => r.itemId) : []);
+  update((s) => ({
+    ...s,
+    orders: s.orders.map((o) =>
+      o.id === id
+        ? withEvent(
+            o,
+            { type: "items_removed", at, note: `${describeRemoved(removed)} (${formatMoney(refund)} refunded)`, customerMessage: message.body },
+            { lines, total: o.total - refund, refunded: (o.refunded ?? 0) + refund },
+          )
+        : o,
+    ),
+    items: soldOutIds.size
+      ? s.items.map((i) => (soldOutIds.has(i.id) ? { ...i, available: false, unavailableUntil: null } : i))
+      : s.items,
+  }));
+  const count = removed.reduce((sum, r) => sum + r.qty, 0);
+  const countLabel = `${count} item${count === 1 ? "" : "s"}`;
+  const what = `${countLabel} removed from order #${before.number}`;
+  const soldOut = soldOutIds.size ? " Marked as sold out on the menu." : "";
+  void sendItemsRemoved(id, removals, refund, message).then(({ delivered }) =>
+    toast(
+      delivered
+        ? `${what}. Customer told and refunded ${formatMoney(refund)}.${soldOut}`
+        : `${what}, but the customer could not be reached.${soldOut}`,
+    ),
+  );
+  notifyStatus(
+    id,
+    (o) => `Order #${o.number}: ${countLabel} removed`,
+    () => `${describeRemoved(removed)}. The customer has been told.`,
+  );
+  return true;
 }
 
 /** The reason is optional; an empty one is stored as no reason. */

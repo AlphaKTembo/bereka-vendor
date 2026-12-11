@@ -13,6 +13,7 @@ export type OrderEventType =
   | "placed"
   | "accepted"
   | "extended"
+  | "items_removed"
   | "ready"
   | "handed_over"
   | "declined"
@@ -54,6 +55,8 @@ export interface Order {
   prepMinutes: number;
   /** Minutes added after acceptance because the kitchen needed longer. */
   addedMinutes?: number;
+  /** cents refunded for dishes the kitchen ran out of; `total` is already reduced by this. */
+  refunded?: number;
   reason?: string;
   events: OrderEvent[];
 }

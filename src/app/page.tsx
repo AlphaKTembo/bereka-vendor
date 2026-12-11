@@ -14,6 +14,7 @@ import {
   handOver,
   isItemAvailable,
   markReady,
+  removeOrderItems,
   setBusyExtra,
   setItemAvailability,
   setOptionAvailability,
@@ -23,7 +24,8 @@ import {
   useNow,
   usePortal,
 } from "@/lib/store";
-import { DELAY_REASONS, delayMessage, type DelayReason } from "@/lib/customer-update";
+import { DELAY_REASONS, delayMessage, itemsRemovedMessage, type DelayReason } from "@/lib/customer-update";
+import { removeLines } from "@/lib/remove-items";
 import type { Order, PortalState } from "@/lib/types";
 
 const DECLINE_REASONS = ["Item out of stock", "Kitchen too busy", "Closing soon"];
@@ -38,11 +40,14 @@ function CardShell({
   onOpen,
   highlight,
   meta,
+  onRemoveLine,
   children,
 }: {
   order: Order;
   onOpen: () => void;
   highlight?: boolean;
+  /** Shows a "−" button on each dish, for when the kitchen has run out of it. */
+  onRemoveLine?: (index: number) => void;
   meta: ReactNode;
   children: ReactNode;
 }) {
@@ -65,7 +70,7 @@ function CardShell({
       </div>
 
       <div className="mt-3 border-t border-line pt-3">
-        <OrderLines order={order} />
+        <OrderLines order={order} onRemove={onRemoveLine} />
       </div>
       {order.note && (
         <p className="mt-3 rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">
@@ -124,10 +129,7 @@ function DeclinePanel({ order, onBack }: { order: Order; onBack: () => void }) {
         <Button variant="ghost" onClick={onBack}>
           Go back
         </Button>
-        <Button
-          variant="danger"
-          className="flex-1 border-danger bg-danger text-white hover:bg-danger hover:opacity-90"
-          onClick={() => declineOrder(order.id, reason)}
+        <Button variant="dangerSolid" className="flex-1" onClick={() => declineOrder(order.id, reason)}
         >
           {reason ? "Decline order" : "Decline without a reason"}
         </Button>
@@ -136,15 +138,151 @@ function DeclinePanel({ order, onBack }: { order: Order; onBack: () => void }) {
   );
 }
 
+function RemoveItemsPanel({
+  order,
+  first,
+  onDone,
+  onDecline,
+}: {
+  order: Order;
+  /** The dish whose "−" was pressed; starts with one of it selected. */
+  first: number;
+  onDone: () => void;
+  /** Offered when nothing on the order can be made; only new orders can be declined. */
+  onDecline?: () => void;
+}) {
+  const restaurant = usePortal()?.vendor.name ?? "";
+  const [counts, setCounts] = useState<number[]>(() => order.lines.map((_, i) => (i === first ? 1 : 0)));
+  const [markSoldOut, setMarkSoldOut] = useState(true);
+  const removals = counts.map((qty, index) => ({ index, qty })).filter((r) => r.qty > 0);
+  const result = removals.length > 0 ? removeLines(order.lines, removals) : null;
+  const everything = counts.every((qty, i) => qty === order.lines[i].qty);
+  const message =
+    result?.ok &&
+    itemsRemovedMessage({
+      restaurant,
+      orderNumber: order.number,
+      removed: result.removed,
+      refund: formatMoney(result.refund),
+    });
+  const setCount = (index: number, qty: number) =>
+    setCounts((c) => c.map((n, i) => (i === index ? Math.min(order.lines[i].qty, Math.max(0, qty)) : n)));
+
+  return (
+    <div className="rounded-lg border border-line p-3">
+      <p className="text-sm font-semibold">Remove dishes you can&rsquo;t make</p>
+      <p className="mb-3 text-sm text-muted">They come off the order and the customer is refunded for them.</p>
+      <ul className="divide-y divide-line rounded-lg border border-line">
+        {order.lines.map((line, index) => {
+          const qty = counts[index];
+          const label = line.modifiers.length ? `${line.name} (${line.modifiers.join(", ")})` : line.name;
+          return (
+            <li key={index} className="flex items-center gap-3 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1">
+                <span className={cn("block", qty === line.qty && "text-muted line-through")}>
+                  {line.qty}× {line.name}
+                </span>
+                {line.modifiers.length > 0 && <span className="block text-muted">{line.modifiers.join(", ")}</span>}
+              </span>
+              {line.qty === 1 ? (
+                <Button
+                  size="sm"
+                  variant={qty ? "danger" : "secondary"}
+                  aria-pressed={qty > 0}
+                  aria-label={`Remove ${label}`}
+                  onClick={() => setCount(index, qty ? 0 : 1)}
+                >
+                  {qty ? "Removing" : "Remove"}
+                </Button>
+              ) : (
+                <span className="flex items-center gap-1">
+                  <Button size="sm" icon aria-label={`Remove one less ${label}`} disabled={qty === 0} onClick={() => setCount(index, qty - 1)}>
+                    <Minus size={14} />
+                  </Button>
+                  <span className={cn("w-16 text-center tabular-nums", qty ? "font-semibold text-danger" : "text-muted")}>
+                    {qty ? `−${qty}` : "Keep all"}
+                  </span>
+                  <Button size="sm" icon aria-label={`Remove one more ${label}`} disabled={qty === line.qty} onClick={() => setCount(index, qty + 1)}>
+                    <Plus size={14} />
+                  </Button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          checked={markSoldOut}
+          onChange={(e) => setMarkSoldOut(e.target.checked)}
+          className="mt-0.5 h-4 w-4 accent-[var(--brand)]"
+        />
+        <span>
+          <span className="block font-medium">Also mark these as sold out</span>
+          <span className="block text-muted">So new customers can&rsquo;t order them. Switch them back on under Sold-out items.</span>
+        </span>
+      </label>
+
+      {everything ? (
+        <p className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          That is every dish on the order.{" "}
+          {onDecline ? "Decline the order instead, so the customer gets a full refund." : "Contact support to cancel this order."}
+        </p>
+      ) : (
+        message && (
+          <div className="mt-3 rounded-lg bg-brand-soft px-3 py-2 text-sm">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-brand">
+              <MessageSquare size={13} />
+              The customer will get
+            </span>
+            <span className="mt-1 block font-medium">{message.title}</span>
+            <span className="block text-muted">{message.body}</span>
+          </div>
+        )
+      )}
+
+      <div className="mt-3 grid gap-2">
+        {everything && onDecline ? (
+          <Button variant="danger" size="lg" onClick={onDecline}>
+            Decline order instead
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            size="lg"
+            disabled={!result?.ok}
+            onClick={() => {
+              if (removeOrderItems(order.id, removals, markSoldOut)) onDone();
+            }}
+          >
+            {result?.ok ? `Remove and refund ${formatMoney(result.refund)}` : "Choose what to remove"}
+          </Button>
+        )}
+        <Button variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function NewCard({ order, now, onOpen }: { order: Order; now: number; onOpen: () => void }) {
   const [prep, setPrep] = useState(order.prepMinutes);
-  const [declining, setDeclining] = useState(false);
+  const [mode, setMode] = useState<"decline" | "remove" | null>(null);
+  const [first, setFirst] = useState(0);
+  const removeLine = (index: number) => {
+    setFirst(index);
+    setMode("remove");
+  };
 
   return (
     <CardShell
       order={order}
       onOpen={onOpen}
       highlight
+      onRemoveLine={mode ? undefined : removeLine}
       meta={
         <>
           <Badge tone="brand">New</Badge>
@@ -152,8 +290,10 @@ function NewCard({ order, now, onOpen }: { order: Order; now: number; onOpen: ()
         </>
       }
     >
-      {declining ? (
-        <DeclinePanel order={order} onBack={() => setDeclining(false)} />
+      {mode === "decline" ? (
+        <DeclinePanel order={order} onBack={() => setMode(null)} />
+      ) : mode === "remove" ? (
+        <RemoveItemsPanel order={order} first={first} onDone={() => setMode(null)} onDecline={() => setMode("decline")} />
       ) : (
         <>
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -169,7 +309,7 @@ function NewCard({ order, now, onOpen }: { order: Order; now: number; onOpen: ()
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="danger" size="lg" onClick={() => setDeclining(true)}>
+            <Button variant="danger" size="lg" onClick={() => setMode("decline")}>
               Decline
             </Button>
             <Button variant="primary" size="lg" className="flex-1" onClick={() => acceptOrder(order.id, prep)}>
@@ -246,12 +386,21 @@ function PreparingCard({ order, now, onOpen }: { order: Order; now: number; onOp
   const late = remaining < 0;
   const soon = !late && remaining < 5 * 60_000;
   const progress = Math.min(100, Math.max(0, ((now - start) / totalMs) * 100));
-  const [adding, setAdding] = useState(false);
+  const [mode, setMode] = useState<"time" | "remove" | null>(null);
+  const [first, setFirst] = useState(0);
 
   return (
     <CardShell
       order={order}
       onOpen={onOpen}
+      onRemoveLine={
+        mode
+          ? undefined
+          : (index) => {
+              setFirst(index);
+              setMode("remove");
+            }
+      }
       meta={
         <>
           <span
@@ -287,11 +436,13 @@ function PreparingCard({ order, now, onOpen }: { order: Order; now: number; onOp
           {order.addedMinutes ? ` · ${order.addedMinutes} min added` : ""}
         </p>
       </div>
-      {adding ? (
-        <AddTimePanel order={order} due={due} onDone={() => setAdding(false)} />
+      {mode === "time" ? (
+        <AddTimePanel order={order} due={due} onDone={() => setMode(null)} />
+      ) : mode === "remove" ? (
+        <RemoveItemsPanel order={order} first={first} onDone={() => setMode(null)} />
       ) : (
         <div className="flex gap-2">
-          <Button size="lg" className="px-3" onClick={() => setAdding(true)}>
+          <Button size="lg" className="px-3" onClick={() => setMode("time")}>
             More time
           </Button>
           <Button variant="primary" size="lg" className="flex-1" onClick={() => markReady(order.id)}>

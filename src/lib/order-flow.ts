@@ -6,15 +6,19 @@
 //   new ──accept──▶ preparing ──ready──▶ ready ──hand over──▶ completed
 //    │                 ▲  │
 //    └──decline──▶ declined └─extend─┘
+//
+// Dishes the kitchen has run out of can be removed while the order is new or
+// being prepared (the order keeps its status). Once it is packed, it is too late.
 
 import type { OrderStatus } from "./types";
 
-export type OrderAction = "accept" | "decline" | "extend" | "ready" | "handOver";
+export type OrderAction = "accept" | "decline" | "extend" | "removeItems" | "ready" | "handOver";
 
 const ALLOWED_FROM: Record<OrderAction, readonly OrderStatus[]> = {
   accept: ["new"],
   decline: ["new"],
   extend: ["preparing"],
+  removeItems: ["new", "preparing"],
   ready: ["preparing"],
   handOver: ["ready"],
 };
