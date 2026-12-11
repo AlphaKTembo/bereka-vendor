@@ -1,9 +1,15 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
-Merchant sign-in and the read-only Core shared catalog are documented in
+This app is a merchant-facing window onto Bereka Core. Menus, sections, prices,
+orders, dashboard data, offers and promotions are governed by Core; team
+registration belongs to the Bereka Modern backend. There are no sidecar
+applications or app-owned business stores/engines.
+
+The architecture rule, current integration gaps, merchant sign-in and read-only Core shared catalog are documented in
 [the integration runbook](doc/core-catalog.md). The default mode requires a
 separately owned synthetic Core sandbox; missing configuration fails closed.
-The original standalone prototype requires `BEREKA_PORTAL_MODE=practice`.
+Historical prototype inspection requires `BEREKA_PORTAL_MODE=practice`; this
+is not an operational alternative to Core and must not gain new business logic.
 
 ## Getting Started
 

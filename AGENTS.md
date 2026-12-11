@@ -10,8 +10,23 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Merchant Core integration
 
+- The merchant app is a window onto Bereka Core, not an independent business
+  system. Core governs all menus, sections, items, composition, prices,
+  availability, orders, reporting/dashboard data, offers and promotions.
+  Team registration and permission management belong to the Bereka Modern
+  backend. Merchant operations must use Core's authorized contracts, validation
+  and audit trail. Do not add sidecar applications, business databases, local
+  identity/team registries, discount/pricing engines or direct provider flows.
+- The app may render data, collect input and maintain transient UI state.
+  Business changes succeed only when Core accepts them. Missing Core contracts
+  are backend gaps; leave the corresponding action unavailable rather than
+  simulating success. The in-app server adapter is credential transport only,
+  not another backend or separately deployed service.
 - Default mode is the local Core read-only integration. An explicit
-  `BEREKA_PORTAL_MODE=practice` retains the original standalone prototype.
+  `BEREKA_PORTAL_MODE=practice` currently exposes historical synthetic prototype
+  code for inspection. That is not the target operational architecture. Do not
+  extend its local business store; retire/quarantine these paths as integrations
+  replace them. Fixtures may remain isolated in tests, never as a live fallback.
 - Read [the owning runbook](doc/core-catalog.md) before changing authentication,
   sessions, catalog reads or local tests. Core is the shared catalog authority.
 - Keep bearer tokens on the server. Do not add a generic proxy or catalog

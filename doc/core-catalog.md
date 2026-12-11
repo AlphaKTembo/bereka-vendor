@@ -1,4 +1,55 @@
-# Merchant sign-in and read-only shared catalog
+# Merchant app: Core authority and read-only integration
+
+## Governing architecture
+
+User-confirmed rule, 2026-12-11: the merchant app is a window onto Bereka.
+All business authority resides in Bereka Core / the Bereka Modern backend.
+There are no sidecar applications or independent merchant business backends.
+
+| Area | Core / Modern backend owns | Merchant app provides |
+|---|---|---|
+| Menus and catalog | Menus, sections, items, composition, prices/currencies, availability, validation and publication state | Display of Core definitions; authorized catalog-management input submitted to Core |
+| Orders | Order records, permitted transitions, fulfilment state and audit | Order visibility and permitted management actions through Core |
+| Dashboard and insights | Reporting data and business definitions/calculations | Charts, formatting and navigation using Core data |
+| Offers and promotions | Campaigns, eligibility, discount/pricing rules and enforcement | Core-provided information and only explicitly supported merchant actions |
+| Team | Registration, membership, roles, permissions and account lifecycle in the Modern backend | Visibility permitted by Core; no app-local registration, invitations or role registry |
+| Identity and access | Merchant authentication and authorization | Sign-in interface and secure credential/session transport |
+
+Transient forms, navigation, presentation formatting and test fixtures may live
+in the app. They never become an independent business source. Mutations must
+use Core contracts and show success only after Core accepts them. An unavailable
+Core contract is an integration gap, not a reason to invent local rules or fake
+success. Direct provider/AI import, promotion, publishing or messaging services
+must not become separate app-owned business paths.
+
+The existing Next.js server adapter is part of this merchant app. Its current
+role is allow-listed credential/session transport to Core; it is not a new
+application, catalog engine or separately deployed business service. The local
+synthetic test host runs Core itself with an isolated database; it is test
+infrastructure, not another product/backend implementation.
+
+## Current implementation versus the target
+
+Only Core sign-in/session and read-only shared catalog item/category/price/
+quantity/choice access are integrated in this slice. Menu/section presentation
+and editing, order management, dashboard reporting, offers/promotions and team
+views still need their Core-backed integrations. The broader merchant app is
+not complete because this read-only slice passes its tests.
+
+The historical practice screens (`src/lib/store.ts`, `mock-data.ts` and the
+existing orders/insights/offers/team/menu pages) use synthetic/local state.
+Their local invitations, role assumptions, price edits, sample metrics and
+success messages are prototype behavior, not accepted business implementations.
+Do not extend them or present them as connected capabilities. Retire/quarantine
+their operational entry paths as the Core integrations replace them. An
+isolated test fixture is permitted; a disconnected operational fallback is not.
+
+This architecture clarification changes the target requirements and future
+implementation rules. It does not itself authorize broader feature work or
+resume writes, deployment, real SMS, live backfill, catalog publishing, later
+milestones or restricted bot/runtime access.
+
+## Read-only slice
 
 This slice connects the portal to Core's existing merchant authentication and
 shared catalog authoring read. Core remains the single catalog authority for
@@ -42,9 +93,10 @@ server-only `BEREKA_PORTAL_MODE=core`, `BEREKA_CORE_BASE_URL` and
 
 Open `http://127.0.0.1:47210/` using that exact host. Sign in with a generated
 sandbox account from its private `accounts.json`. The default Core mode fails
-closed when configuration is missing. For the original disconnected prototype
-only, opt in with `BEREKA_PORTAL_MODE=practice npm run dev`; its data is still
-browser-local and must not be mistaken for shared catalog data.
+closed when configuration is missing. The historical disconnected prototype can
+currently be inspected with `BEREKA_PORTAL_MODE=practice npm run dev`; its data
+is browser-local. This retained source is an integration gap to retire/quarantine,
+not an approved operational mode or second catalog/team/order system.
 
 Only explicit `127.0.0.1` HTTP targets with a pinned synthetic instance are
 accepted. Before every upstream request, the gateway verifies `/health/sandbox`:
