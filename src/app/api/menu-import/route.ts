@@ -84,6 +84,9 @@ function clientKey(request: Request): string {
 }
 
 export async function POST(request: Request) {
+  if (process.env.BEREKA_PORTAL_MODE !== "practice") {
+    return Response.json({ error: "read_only" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   if (!fromThisSite(request)) return fail("bad_request", 403);
 
   const length = Number(request.headers.get("content-length"));

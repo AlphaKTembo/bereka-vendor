@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+.core-portal :is(input, select, button, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--color-brand, #8e2852);
+  outline-offset: 3px;
+}
+
 /* Design tokens. Every colour in the app comes from here, so light and dark
    mode are a token swap rather than per-component overrides. */
 :root {
