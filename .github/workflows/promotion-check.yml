@@ -1,0 +1,29 @@
+name: Promotion check
+
+# Only the development branch may be merged into main.
+#
+# pull_request_target runs this file as it is on main, so a PR can't edit the
+# check to make itself pass. It never checks out the PR's code.
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  promotion-source:
+    name: Promotion source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only development can be merged into main
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" != "development" ] || [ "$HEAD_REPO" != "$THIS_REPO" ]; then
+            echo "::error::PRs into main must come from this repo's development branch (this one is from $HEAD_REPO:$HEAD_REF)."
+            exit 1
+          fi
+          echo "OK: promotion from development."
